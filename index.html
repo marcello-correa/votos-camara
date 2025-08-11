@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Votos da Câmara</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Courier New",monospace; }
+    .spinner { border: 2px solid #cbd5e1; border-top: 2px solid #334155; border-radius: 9999px; width: 14px; height: 14px; animation: spin 1s linear infinite }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    .table-wrap { overflow: auto; max-height: 60vh; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .btn { border-radius: .75rem; padding: .5rem 1rem; display: inline-flex; align-items: center; gap: .5rem; justify-content: center; }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+<header class="bg-indigo-700 text-white p-4 rounded-b-2xl shadow-md mb-6">
+  <div class="max-w-5xl mx-auto">
+    <h1 class="text-2xl font-bold">Votos da Câmara</h1>
+    <p class="text-sm opacity-80">Consulta de votações e votos nominais</p>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto p-4 md:p-6">
+  <!-- PASSO 1 -->
+  <section class="rounded-2xl bg-white dark:bg-slate-800 shadow ring-1 ring-slate-200/80 dark:ring-slate-700/70 p-5 md:p-6">
+    <h2 class="text-lg font-semibold mb-4">Passo 1 — Listar votações por período</h2>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+      <div>
+        <label class="block text-xs mb-1">Data inicial</label>
+        <input id="dataInicio" type="text" inputmode="numeric" placeholder="DD/MM/AAAA"
+               class="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white/90 dark:bg-slate-900/60 px-3 py-2">
+      </div>
+
+      <div>
+        <label class="block text-xs mb-1">Data final</label>
+        <input id="dataFim" type="text" inputmode="numeric" placeholder="DD/MM/AAAA"
+               class="w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white/90 dark:bg-slate-900/60 px-3 py-2">
+      </div>
+
+      <div class="flex gap-2">
+        <button id="listBtn" class="btn bg-indigo-600 hover:bg-indigo-700 text-white">Listar</button>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="todayBtn" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Hoje</button>
+        <button id="last7Btn" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Últimos 7 dias</button>
+        <button id="last30Btn" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Últimos 30 dias</button>
+        <button id="thisMonthBtn" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Este mês</button>
+        <button id="prevMonthBtn" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Mês passado</button>
+      </div>
+    </div>
+
+    <div id="listStatus" class="mt-3 text-sm"></div>
+
+    <div id="listWrap" class="mt-4 rounded-2xl border overflow-hidden hidden">
+      <div class="table-wrap">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-50 dark:bg-slate-900/60">
+            <tr>
+              <th class="text-left font-semibold p-3 border-b">ID</th>
+              <th class="text-left font-semibold p-3 border-b">Descrição</th>
+              <th class="text-left font-semibold p-3 border-b">Data/Hora</th>
+              <th class="text-left font-semibold p-3 border-b">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="listBody"></tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between gap-3 p-3 border-t bg-slate-50 dark:bg-slate-900/60">
+        <button id="prevPage" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">◀︎ Anterior</button>
+        <div id="pageInfo" class="text-xs text-slate-600 dark:text-slate-300"></div>
+        <button id="nextPage" class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Próxima ▶︎</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PASSO 2 -->
+  <section class="mt-6 rounded-2xl bg-white dark:bg-slate-800 shadow ring-1 ring-slate-200/80 dark:ring-slate-700/70 p-5 md:p-6">
+    <h2 class="text-lg font-semibold mb-4">Passo 2 — Buscar votos por ID</h2>
+    <div class="flex flex-col md:flex-row gap-3 md:items-center">
+      <input id="voteId" type="text" placeholder="ex.: 257161-483" class="flex-1 rounded-xl border px-3 py-2" />
+      <button id="fetchBtn" class="btn bg-indigo-600 hover:bg-indigo-700 text-white">Buscar votos</button>
+      <button id="downloadCsvBtn" class="btn bg-emerald-600 hover:bg-emerald-700 text-white" disabled>Baixar CSV</button>
+    </div>
+    <div id="status" class="mt-3 text-sm"></div>
+
+    <div class="mt-4 rounded-2xl border overflow-hidden">
+      <div class="table-wrap">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-50 dark:bg-slate-900/60">
+            <tr>
+              <th class="text-left font-semibold p-3 border-b">Nome</th>
+              <th class="text-left font-semibold p-3 border-b">Tipo de voto</th>
+              <th class="text-left font-semibold p-3 border-b">Partido</th>
+              <th class="text-left font-semibold p-3 border-b">UF</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="rowCount" class="mt-2 text-xs text-slate-600"></div>
+  </section>
+</main>
+
+<footer class="max-w-5xl mx-auto px-4 md:px-6 py-8 text-xs text-slate-500">Feito para uso jornalístico interno. Sem garantias.</footer>
+
+<script>
+  // ====== ELEMENTOS (Passo 1) ======
+  const listBtn = document.getElementById('listBtn');
+  const listStatus = document.getElementById('listStatus');
+  const listBody = document.getElementById('listBody');
+  const listWrap = document.getElementById('listWrap');
+
+  const dataInicioTxt = document.getElementById('dataInicio');
+  const dataFimTxt = document.getElementById('dataFim');
+
+  const todayBtn = document.getElementById('todayBtn');
+  const last7Btn = document.getElementById('last7Btn');
+  const last30Btn = document.getElementById('last30Btn');
+  const thisMonthBtn = document.getElementById('thisMonthBtn');
+  const prevMonthBtn = document.getElementById('prevMonthBtn');
+
+  const prevPageBtn = document.getElementById('prevPage');
+  const nextPageBtn = document.getElementById('nextPage');
+  const pageInfo = document.getElementById('pageInfo');
+
+  // ====== ELEMENTOS (Passo 2) ======
+  const voteIdInput = document.getElementById('voteId');
+  const fetchBtn = document.getElementById('fetchBtn');
+  const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+  const statusBox = document.getElementById('status');
+  const tbody = document.getElementById('tbody');
+  const rowCount = document.getElementById('rowCount');
+
+  // ====== ESTADO ======
+  let currentData = [];
+  let currentVoteId = '';
+  let lastListItems = [];
+  let pageSize = 10;
+  let currentPage = 1;
+
+  // ====== HELPERS ======
+  function escapeHtml(s){
+    return String(s ?? '')
+      .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+      .replaceAll('"','&quot;').replaceAll("'",'&#39;');
+  }
+  function toISOFromBR(ddmmyyyy){
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(ddmmyyyy||'');
+    if(!m) return '';
+    const dd = m[1].padStart(2,'0'), mm = m[2].padStart(2,'0'), yy = m[3];
+    return `${yy}-${mm}-${dd}`;
+  }
+  function toBRFromISO(yyyy_mm_dd){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(yyyy_mm_dd||'');
+    if(!m) return '';
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  function normalizeDateInput(v){
+    v = (v||'').trim();
+    if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; // ISO
+    if(/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v)) return toISOFromBR(v);
+    return '';
+  }
+  function setStatus(html, type='info'){
+    const cls = {info:'text-slate-700 dark:text-slate-200', ok:'text-emerald-700 dark:text-emerald-300', warn:'text-amber-700 dark:text-amber-300', err:'text-rose-700 dark:text-rose-300'}[type] || 'text-slate-700 dark:text-slate-200';
+    statusBox.className = `mt-3 text-sm ${cls}`;
+    statusBox.innerHTML = html;
+  }
+  function setListStatus(html, type='info'){
+    const cls = {info:'text-slate-700 dark:text-slate-200', ok:'text-emerald-700 dark:text-emerald-300', warn:'text-amber-700 dark:text-amber-300', err:'text-rose-700 dark:text-rose-300'}[type] || 'text-slate-700 dark:text-slate-200';
+    listStatus.className = `mt-3 text-sm ${cls}`;
+    listStatus.innerHTML = html;
+  }
+
+  // ====== Atalhos de período (preenchem DD/MM/AAAA) ======
+  function getTodayISO(){ return new Date().toISOString().slice(0,10); }
+  function addDaysISO(baseISO, delta){ const d = new Date(baseISO+'T00:00:00'); d.setDate(d.getDate()+delta); return d.toISOString().slice(0,10); }
+  function firstDayOfMonthISO(d){ return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0,10); }
+  function lastDayOfMonthISO(d){ return new Date(d.getFullYear(), d.getMonth()+1, 0).toISOString().slice(0,10); }
+  function firstDayPrevMonthISO(d){ return new Date(d.getFullYear(), d.getMonth()-1, 1).toISOString().slice(0,10); }
+  function lastDayPrevMonthISO(d){ return new Date(d.getFullYear(), d.getMonth(), 0).toISOString().slice(0,10); }
+
+  function fillRangeBR(startISO, endISO){
+    dataInicioTxt.value = toBRFromISO(startISO);
+    dataFimTxt.value = toBRFromISO(endISO);
+  }
+
+  todayBtn.addEventListener('click', ()=> {
+    const t = getTodayISO(); fillRangeBR(t,t);
+  });
+  last7Btn.addEventListener('click', ()=> {
+    const end = getTodayISO(); const start = addDaysISO(end,-7); fillRangeBR(start,end);
+  });
+  last30Btn.addEventListener('click', ()=> {
+    const end = getTodayISO(); const start = addDaysISO(end,-30); fillRangeBR(start,end);
+  });
+  thisMonthBtn.addEventListener('click', ()=> {
+    const now = new Date(); fillRangeBR(firstDayOfMonthISO(now), lastDayOfMonthISO(now));
+  });
+  prevMonthBtn.addEventListener('click', ()=> {
+    const now = new Date(); fillRangeBR(firstDayPrevMonthISO(now), lastDayPrevMonthISO(now));
+  });
+
+  // ====== Fetch paginado ======
+  async function fetchAllPages(url){
+    const all=[]; let nextUrl=url; const seen=new Set();
+    while(nextUrl && !seen.has(nextUrl)){
+      seen.add(nextUrl);
+      const res = await fetch(nextUrl, { headers: { 'Accept':'application/json' }});
+      if(!res.ok){
+        const txt = await res.text().catch(()=> '');
+        throw new Error(`HTTP ${res.status} — ${txt.slice(0,180)}`);
+      }
+      const json = await res.json();
+      if(Array.isArray(json?.dados)) all.push(...json.dados);
+      const next = (json?.links||[]).find(l => (l?.rel||'').toLowerCase()==='next' && l?.href);
+      nextUrl = next ? next.href : null;
+    }
+    return all;
+  }
+
+  // ====== PASSO 1 ======
+  function renderListPage(items){
+    listBody.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    items.forEach(it=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="p-3 border-b mono">${escapeHtml(it.id)}</td>
+        <td class="p-3 border-b">${escapeHtml(it.descricao || it.descricaoVotacao || '')}</td>
+        <td class="p-3 border-b">${escapeHtml(it.dataHora || it.data || '')}</td>
+        <td class="p-3 border-b">
+          <button class="btn bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600">Usar ID</button>
+        </td>`;
+      tr.querySelector('button').addEventListener('click', ()=>{
+        voteIdInput.value = String(it.id || '');
+        currentVoteId = String(it.id || '');
+        setStatus('ID preenchido a partir da lista. Clique em <strong>Buscar votos</strong>.','info');
+        window.scrollTo({ top: voteIdInput.getBoundingClientRect().top + window.scrollY - 120, behavior: 'smooth' });
+      });
+      frag.appendChild(tr);
+    });
+    listBody.appendChild(frag);
+  }
+
+  function updatePagination(){
+    const total = lastListItems.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    currentPage = Math.min(Math.max(1, currentPage), totalPages);
+    const start = (currentPage-1)*pageSize;
+    const pageItems = lastListItems.slice(start, start + pageSize);
+    renderListPage(pageItems);
+    pageInfo.textContent = `Página ${currentPage} de ${totalPages} — ${total} item(ns)`;
+    prevPageBtn.disabled = currentPage === 1;
+    nextPageBtn.disabled = currentPage === totalPages;
+    listWrap.classList.toggle('hidden', total === 0);
+  }
+  prevPageBtn.addEventListener('click', ()=>{ currentPage--; updatePagination(); });
+  nextPageBtn.addEventListener('click', ()=>{ currentPage++; updatePagination(); });
+
+  async function listRun(){
+    const isoIni = normalizeDateInput(dataInicioTxt.value);
+    const isoFim = normalizeDateInput(dataFimTxt.value);
+    listBody.innerHTML=''; listWrap.classList.add('hidden');
+    if(!isoIni || !isoFim){ setListStatus('Informe datas válidas.','warn'); return; }
+
+    const url = `https://dadosabertos.camara.leg.br/api/v2/votacoes?dataInicio=${encodeURIComponent(isoIni)}&dataFim=${encodeURIComponent(isoFim)}&itens=100&ordem=DESC`;
+    setListStatus('<span class="spinner inline-block"></span> Listando votações…','info');
+    listBtn.disabled = true;
+    try{
+      const items = await fetchAllPages(url);
+      if(!items.length){ setListStatus('Nenhuma votação encontrada para o período informado.','warn'); return; }
+      items.sort((a,b)=> String(b.dataHora||b.data||'').localeCompare(String(a.dataHora||a.data||'')));
+      lastListItems = items;
+      currentPage = 1;
+      updatePagination();
+      setListStatus(`Encontradas ${items.length} votações.`,'ok');
+    }catch(e){
+      setListStatus(`Erro ao listar: <span class="mono">${escapeHtml(e.message)}</span>`,'err');
+    }finally{
+      listBtn.disabled = false;
+    }
+  }
+
+  // ====== PASSO 2 ======
+  function renderVotesTable(rows){
+    tbody.innerHTML='';
+    const frag = document.createDocumentFragment();
+    rows.forEach(r=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="p-3 border-b">${escapeHtml(r.nome)}</td>
+        <td class="p-3 border-b">${escapeHtml(r.tipoVoto)}</td>
+        <td class="p-3 border-b">${escapeHtml(r.siglaPartido)}</td>
+        <td class="p-3 border-b">${escapeHtml(r.siglaUf)}</td>`;
+      frag.appendChild(tr);
+    });
+    tbody.appendChild(frag);
+    rowCount.textContent = rows.length ? `${rows.length} linha(s)` : '';
+  }
+  function normalizeVoteRow(item){
+    const d = item?.deputado_ || {};
+    return {
+      nome: item?.nome ?? d?.nome ?? '',
+      tipoVoto: item?.tipoVoto ?? item?.voto ?? '',
+      siglaPartido: item?.siglaPartido ?? d?.siglaPartido ?? '',
+      siglaUf: item?.siglaUf ?? d?.siglaUf ?? d?.uf ?? ''
+    };
+  }
+  async function fetchVotes(){
+    const id = (voteIdInput.value||'').trim();
+    if(!id){ setStatus('Informe um ID de votação (ex.: <span class="mono">257161-483</span>).','warn'); return; }
+    currentVoteId = id;
+    currentData = []; downloadCsvBtn.disabled = true;
+    renderVotesTable([]);
+    setStatus('<span class="spinner inline-block"></span> Buscando votos…','info');
+    fetchBtn.disabled = true;
+
+    const url = `https://dadosabertos.camara.leg.br/api/v2/votacoes/${encodeURIComponent(id)}/votos`;
+    try{
+      const raw = await fetchAllPages(url);
+      if(!raw.length){ setStatus('Nenhum voto retornado. Verifique se o ID existe e se houve votação nominal.','warn'); return; }
+      const rows = raw.map(normalizeVoteRow).sort((a,b)=> a.nome.localeCompare(b.nome,'pt-BR'));
+      currentData = rows;
+      renderVotesTable(rows);
+      downloadCsvBtn.disabled = false;
+      setStatus('Pronto. Você pode baixar o CSV ou alterar o ID e buscar novamente.','ok');
+    }catch(e){
+      setStatus(`Falha ao buscar: <span class="mono">${escapeHtml(e.message)}</span>`,'err');
+    }finally{ fetchBtn.disabled = false; }
+  }
+
+  // ====== CSV ======
+  function downloadCSV(){
+    if(!currentData.length) return;
+    const header = ['Nome','Tipo de voto','Partido','UF'];
+    const rows = currentData.map(r=>[r.nome,r.tipoVoto,r.siglaPartido,r.siglaUf]);
+    const all = [header, ...rows];
+    const csv = all.map(line => line.map(cell => {
+      const s = String(cell ?? '');
+      const needsQuote = /[",;\n]/.test(s);
+      const escaped = s.replace(/"/g,'""');
+      return needsQuote ? `"${escaped}"` : escaped;
+    }).join(';')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `votos-${currentVoteId||'camara'}.csv`;
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 0);
+  }
+
+  // ====== Listeners ======
+  listBtn.addEventListener('click', listRun);
+  prevPageBtn.addEventListener('click', ()=>{ currentPage--; updatePagination(); });
+  nextPageBtn.addEventListener('click', ()=>{ currentPage++; updatePagination(); });
+
+  fetchBtn.addEventListener('click', fetchVotes);
+  voteIdInput.addEventListener('keydown', e=>{ if(e.key==='Enter') fetchVotes(); });
+  downloadCsvBtn.addEventListener('click', downloadCSV);
+
+  // Inicializa com últimos 7 dias
+  (function init(){
+    const end = new Date();
+    const start = new Date(); start.setDate(end.getDate()-7);
+    dataInicioTxt.value = toBRFromISO(start.toISOString().slice(0,10));
+    dataFimTxt.value = toBRFromISO(end.toISOString().slice(0,10));
+  })();
+</script>
+</body>
+</html>
